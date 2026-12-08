@@ -349,7 +349,7 @@ def generate_jwt(uid: str, password: str):
 # ---------------- Flask app ----------------
 app = Flask(__name__)
 CORS(app)
-log = logging.getLogger("jwtapi")
+log = logging.getLogger("naim-jwt-api")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 
@@ -357,29 +357,42 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 def index():
     return jsonify({
         "status": "online",
-        "service": "JXE JWT API",
+        "service": "NAIM JWT API",
         "usage": [
+            "/guest-info?guest-uid={guest_uid}&guest-pass={guest_pass}",
             "/token?uid={uid}&password={password}",
-            "/jwt?uid={uid}&password={password}",
-            "/api?uid={uid}&password={password}",
         ],
-        "note": "Run korle VPS e signal jabe, deya uid+pass diye JWT generate hobe."
+        "note": "Send a guest UID and password to generate a JWT token."
     })
 
 
 def _extract_params():
-    uid = request.args.get("uid") or request.args.get("id")
-    password = request.args.get("password") or request.args.get("pass")
+    # Supports: guest-uid/guest-pass (preferred), uid/password, id/pass
+    uid = (
+        request.args.get("guest-uid")
+        or request.args.get("guest_uid")
+        or request.args.get("guestuid")
+        or request.args.get("uid")
+        or request.args.get("id")
+    )
+    password = (
+        request.args.get("guest-pass")
+        or request.args.get("guest_pass")
+        or request.args.get("guestpass")
+        or request.args.get("password")
+        or request.args.get("pass")
+    )
     if (not uid or not password) and request.is_json:
         body = request.get_json(silent=True) or {}
-        uid = uid or body.get("uid") or body.get("id")
-        password = password or body.get("password") or body.get("pass")
-    if not uid or not password and request.form:
-        uid = uid or request.form.get("uid")
-        password = password or request.form.get("password")
+        uid = uid or body.get("guest-uid") or body.get("guest_uid") or body.get("uid") or body.get("id")
+        password = password or body.get("guest-pass") or body.get("guest_pass") or body.get("password") or body.get("pass")
+    if (not uid or not password) and request.form:
+        uid = uid or request.form.get("guest-uid") or request.form.get("guest_uid") or request.form.get("uid")
+        password = password or request.form.get("guest-pass") or request.form.get("guest_pass") or request.form.get("password")
     return (str(uid).strip() if uid else "", str(password).strip() if password else "")
 
 
+@app.route("/guest-info", methods=["GET", "POST"])
 @app.route("/token", methods=["GET", "POST"])
 @app.route("/jwt", methods=["GET", "POST"])
 @app.route("/api", methods=["GET", "POST"])
@@ -388,8 +401,8 @@ def token_route():
     if not uid or not password:
         return jsonify({
             "status": "error",
-            "error": "uid and password required",
-            "example": "/token?uid=123456&password=YOUR_PASS"
+            "error": "guest-uid and guest-pass are required",
+            "example": "/guest-info?guest-uid=123456&guest-pass=YOUR_PASS"
         }), 400
     ip = request.headers.get("X-Forwarded-For", request.remote_addr)
     log.info("JWT request uid=%s ip=%s", uid, ip)
