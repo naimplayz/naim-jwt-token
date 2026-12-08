@@ -4,3 +4,4 @@ httpx
 pycryptodome
 protobuf
 googleapis-common-protos
+gunicorn
